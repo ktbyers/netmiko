@@ -1,4 +1,6 @@
 #!/usr/bin/env python
+import io
+import logging
 import pytest
 import re
 import subprocess
@@ -744,3 +746,71 @@ def test_long_prompt_search_is_bounded():
     except subprocess.TimeoutExpired:
         pytest.fail("Prompt search exceeded the 5-second subprocess limit", pytrace=False)
     assert result.returncode == 0, result.stderr or "Hostile output matched the prompt"
+
+
+def secret_connection(secret, sink):
+    """Return an unconnected BaseConnection with a write-recording session log."""
+    connection = BaseConnection(
+        host="testhost",
+        secret=secret,
+        auto_connect=False,
+        session_log=sink,
+        session_log_record_writes=True,
+    )
+    connection.channel = Mock()
+    return connection
+
+
+@pytest.mark.parametrize(
+    "secret",
+    [
+        pytest.param("Zq7-enable", id="no-whitespace"),
+        pytest.param("Zq7-enable\n", id="newline"),
+        pytest.param("Zq7-enable\r\n", id="crlf"),
+        pytest.param("Zq7-enable \t", id="space-tab"),
+    ],
+)
+@pytest.mark.parametrize("send", ["normalized", "unstripped"])
+def test_enable_secret_redacted_in_logs(secret, send, caplog):
+    """The enable secret must be masked in debug and session logs as actually sent.
+
+    normalize_cmd() strips trailing whitespace, so a secret read from a file with a
+    trailing newline was sent in a form redaction did not match. Some drivers send it
+    unstripped, so both forms are checked.
+    """
+    caplog.set_level(logging.DEBUG, logger="netmiko")
+    sink = io.BytesIO()
+    connection = secret_connection(secret=secret, sink=sink)
+    connection.read_until_prompt = Mock(return_value="")
+    if send == "normalized":
+        connection.enable_secret_handler(pattern="ssword", output="Password:")
+    else:
+        connection.write_channel(secret + connection.RETURN)
+    connection.disconnect()
+    session_text = sink.getvalue().decode("utf-8")
+    for text in (caplog.text, session_text):
+        assert "Zq7-enable" not in text
+        assert "********" in text
+
+
+@pytest.mark.parametrize("field", ["password", "secret"])
+@pytest.mark.parametrize("value", [" ", "\n", "\r\n", " \t "])
+def test_whitespace_only_credentials_rejected(field, value):
+    """A password or secret consisting only of whitespace must be rejected.
+
+    It is almost certainly a mistake (e.g. a blank line read from a file), and it
+    would otherwise be used as a log-redaction string that masks ordinary whitespace.
+    """
+    with pytest.raises(ValueError, match=f"{field} must not be entirely whitespace"):
+        BaseConnection(host="testhost", auto_connect=False, **{field: value})
+
+
+@pytest.mark.parametrize("field, value", [("password", None), ("password", ""), ("secret", "")])
+def test_empty_credentials_allowed(field, value):
+    """Unset or empty credentials must still be accepted.
+
+    Many devices and key-based logins use no password or enable secret.
+    """
+    connection = BaseConnection(host="testhost", auto_connect=False, **{field: value})
+    assert getattr(connection, field) == value
+    connection.disconnect()

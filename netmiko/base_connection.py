@@ -357,6 +357,9 @@ class BaseConnection:
         self.port = int(port)
 
         self.username = username
+        for name, value in (("password", password), ("secret", secret)):
+            if value and not value.strip():
+                raise ValueError(f"{name} must not be entirely whitespace")
         self.password = password
         self.secret = secret
         self.device_type = device_type
@@ -388,7 +391,8 @@ class BaseConnection:
         if self.password:
             no_log["password"] = self.password
         if self.secret:
-            no_log["secret"] = self.secret
+            # Match the secret as sent: normalize_cmd() strips trailing whitespace.
+            no_log["secret"] = self.secret.rstrip()
         # Always sanitize username and password
         self._secrets_filter = SecretsFilter(no_log=no_log)
         log.addFilter(self._secrets_filter)
