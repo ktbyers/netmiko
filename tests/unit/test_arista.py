@@ -3,6 +3,7 @@ from unittest.mock import Mock
 import pytest
 
 from netmiko.arista.arista import AristaSSH
+from netmiko.exceptions import ReadTimeout
 
 
 @pytest.mark.parametrize("suffix", [""] + [f"(s{digit})" for digit in range(10)])
@@ -64,3 +65,20 @@ def test_set_base_prompt_rejects_invalid_prompt() -> None:
 
     with pytest.raises(expected_exception=ValueError, match="Router prompt not found"):
         connection.set_base_prompt()
+
+
+def test_session_preparation_continues_when_terminal_width_fails() -> None:
+    connection = AristaSSH.__new__(AristaSSH)
+    connection._test_channel_read = Mock()
+    connection.set_terminal_width = Mock(
+        side_effect=ReadTimeout("Pattern not detected: 'Width set to' in output.")
+    )
+    connection.disable_paging = Mock()
+    connection.set_base_prompt = Mock()
+
+    connection.session_preparation()
+
+    connection.disable_paging.assert_called_once_with(
+        cmd_verify=False, pattern=r"Pagination disabled"
+    )
+    connection.set_base_prompt.assert_called_once_with()
