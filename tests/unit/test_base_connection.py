@@ -671,12 +671,13 @@ def test_config_mode_failure_without_device_output(device_reply):
 
 
 def prompt_connection(device_output):
-    """Connection whose find_prompt() reads device_output; no network access."""
+    """Return a fake connection whose mocked read_until_pattern() returns device_output."""
     connection = FakeBaseConnection(
         RESPONSE_RETURN="\n", RETURN="\n", global_delay_factor=1, fast_cli=False
     )
     connection.clear_buffer = Mock(return_value="")
     connection.write_channel = Mock()
+    # 1st call (find_prompt) returns device_output; 2nd call returns "".
     connection.read_until_pattern = Mock(side_effect=[device_output, ""])
     return connection
 
@@ -727,6 +728,7 @@ def test_long_prompt_search_is_bounded():
     try:
         result = subprocess.run(
             args=[
+                # Same Python interpreter and virtual environment running pytest.
                 sys.executable,
                 "-c",
                 search_code,
