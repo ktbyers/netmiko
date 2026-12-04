@@ -9,11 +9,21 @@ from netmiko.cisco_base_connection import CiscoSSHConnection
 
 class FortinetSSH(NoConfig, NoEnable, CiscoSSHConnection):
     prompt_pattern = r"[#$]"
+    # Older FortiOS offers only the SHA-1 era algorithms; FortiOS and
+    # FortiSwitchOS 7.6+ with "set strong-crypto enable" offer only the
+    # modern ones, so both sets are needed.
     preferred_kex = {
         "diffie-hellman-group14-sha1",
         "diffie-hellman-group-exchange-sha1",
         "diffie-hellman-group-exchange-sha256",
         "diffie-hellman-group1-sha1",
+        "curve25519-sha256@libssh.org",
+        "curve25519-sha256",
+        "ecdh-sha2-nistp256",
+        "ecdh-sha2-nistp384",
+        "ecdh-sha2-nistp521",
+        "diffie-hellman-group14-sha256",
+        "diffie-hellman-group16-sha512",
     }
 
     def __init__(self, *args: Any, **kwargs: Any) -> None:
