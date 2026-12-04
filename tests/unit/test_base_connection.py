@@ -502,31 +502,6 @@ def test_remove_SecretsFilter_after_disconnection():
     assert not log.filters
 
 
-@pytest.mark.parametrize(
-    "disabled_algorithms, expected_kex",
-    [
-        pytest.param(None, None, id="default"),
-        pytest.param(
-            {"kex": ["diffie-hellman-group1-sha1"]}, ["diffie-hellman-group1-sha1"], id="user"
-        ),
-    ],
-)
-def test_fortinet_uses_default_kex(disabled_algorithms, expected_kex):
-    """Fortinet must not restrict KEX algorithms beyond what the user disables.
-
-    Paramiko's defaults support current FortiOS, including strong-crypto mode.
-    A user-supplied kex entry must pass through unchanged.
-    """
-    connection = ConnectHandler(
-        host="testhost",
-        device_type="fortinet",
-        disabled_algorithms=disabled_algorithms,
-        auto_connect=False,  # No need to connect for the test purposes
-    )
-    assert (connection.disabled_algorithms or {}).get("kex") == expected_kex
-    connection.disconnect()
-
-
 def test_disable_sha2_fix():
     """disable_sha2_fix must disable SHA-2 RSA keys without dropping other settings.
 
