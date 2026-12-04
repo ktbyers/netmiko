@@ -1,6 +1,5 @@
-import paramiko
 import re
-from typing import Optional, Any
+from typing import Optional
 
 from netmiko.no_config import NoConfig
 from netmiko.no_enable import NoEnable
@@ -9,34 +8,6 @@ from netmiko.cisco_base_connection import CiscoSSHConnection
 
 class FortinetSSH(NoConfig, NoEnable, CiscoSSHConnection):
     prompt_pattern = r"[#$]"
-    # Older FortiOS offers only the SHA-1 era algorithms; FortiOS and
-    # FortiSwitchOS 7.6+ with "set strong-crypto enable" offer only the
-    # modern ones, so both sets are needed.
-    preferred_kex = {
-        "diffie-hellman-group14-sha1",
-        "diffie-hellman-group-exchange-sha1",
-        "diffie-hellman-group-exchange-sha256",
-        "diffie-hellman-group1-sha1",
-        "curve25519-sha256@libssh.org",
-        "curve25519-sha256",
-        "ecdh-sha2-nistp256",
-        "ecdh-sha2-nistp384",
-        "ecdh-sha2-nistp521",
-        "diffie-hellman-group14-sha256",
-        "diffie-hellman-group16-sha512",
-    }
-
-    def __init__(self, *args: Any, **kwargs: Any) -> None:
-        disabled_algorithms = kwargs.get("disabled_algorithms")
-        # Set this as long as no "kex" settings being passed via disabled_algorithms
-        if disabled_algorithms is None or not disabled_algorithms.get("kex"):
-            paramiko_transport = getattr(paramiko, "Transport")
-            paramiko_cur_kex = set(paramiko_transport._preferred_kex)
-            # Disable any kex not in allowed fortinet set
-            disabled_kex = list(paramiko_cur_kex - self.preferred_kex)
-            kwargs["disabled_algorithms"] = {"kex": disabled_kex}
-
-        super().__init__(*args, **kwargs)
 
     def _try_session_preparation(self, force_data: bool = False) -> None:
         super()._try_session_preparation(force_data=force_data)
