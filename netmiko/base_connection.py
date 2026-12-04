@@ -506,7 +506,13 @@ class BaseConnection:
     def _open(self) -> None:
         """Decouple connection creation from __init__ for mocking."""
         self._modify_connection_params()
-        self.establish_connection()
+        try:
+            self.establish_connection()
+        except Exception:
+            # A failure after authentication (invoke_shell, special_login_handler)
+            # leaves the session open, and the caller has no object to close.
+            self.disconnect()
+            raise
         self._try_session_preparation()
 
     def __enter__(self) -> "BaseConnection":
