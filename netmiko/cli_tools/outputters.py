@@ -172,27 +172,28 @@ def highlight_regex_with_context(text, pattern, highlight_color="red", context_l
     text_obj = Text()
     pattern = re.compile(pattern)
 
+    # Merge the context windows of nearby matches, so that each line is shown only once
+    blocks = []
     for i, line in enumerate(lines):
         if pattern.search(line):
-            # Add context lines before
             start = max(0, i - context_lines)
-            for j in range(start, i):
-                text_obj.append(lines[j] + "\n")
+            end = min(len(lines), i + context_lines + 1)
+            if blocks and start <= blocks[-1][1]:
+                blocks[-1][1] = end
+            else:
+                blocks.append([start, end])
 
-            # Add the matching line with highlighting
+    for start, end in blocks:
+        for line in lines[start:end]:
+            # Add the line, highlighting any matches (context lines have none)
             line_obj = Text(line + "\n")
             for match in pattern.finditer(line):
                 line_obj.stylize(highlight_color, match.start(), match.end())
             text_obj.append(line_obj)
 
-            # Add context lines after
-            end = min(len(lines), i + context_lines + 1)
-            for j in range(i + 1, end):
-                text_obj.append(lines[j] + "\n")
-
-            # Add a separator if this isn't the last match
-            if i + context_lines + 1 < len(lines):
-                text_obj.append("...\n\n")
+        # Add a separator if more output follows this block
+        if end < len(lines):
+            text_obj.append("...\n\n")
 
     return text_obj
 
