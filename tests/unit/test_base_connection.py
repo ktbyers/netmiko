@@ -11,7 +11,9 @@ from unittest.mock import Mock
 import paramiko
 from netmiko import NetmikoTimeoutException, log, ConnectHandler
 from netmiko.base_connection import BaseConnection
+from netmiko.exceptions import ReadTimeout
 from netmiko.netmiko_globals import MAX_PROMPT_LEN
+from netmiko.session_log import SessionLog
 
 RESOURCE_FOLDER = join(dirname(dirname(__file__)), "etc")
 
@@ -181,6 +183,79 @@ def test_connect_params_dict():
     }
     result = connection._connect_params_dict()
     assert result == expected
+
+
+@pytest.fixture
+def ssh_client(monkeypatch):
+    client = Mock(spec=paramiko.SSHClient)
+    client.invoke_shell.return_value = Mock(spec=paramiko.Channel)
+    monkeypatch.setattr(BaseConnection, "_build_ssh_client", Mock(return_value=client))
+    return client
+
+
+@pytest.mark.parametrize(
+    "failure_stage, error, channel_close_count",
+    [
+        pytest.param("shell", paramiko.SSHException("Shell refused"), 0, id="invoke-shell"),
+        pytest.param("login", ReadTimeout("No login prompt"), 1, id="login-handler"),
+    ],
+)
+def test_ssh_setup_failure_closes_connection(
+    monkeypatch, ssh_client, failure_stage, error, channel_close_count
+):
+    """Close the SSH resources acquired before the failure.
+
+    Construction must propagate the original error without sending a driver logout.
+    """
+    logout = Mock()
+    monkeypatch.setattr(BaseConnection, "cleanup", logout)
+    if failure_stage == "shell":
+        ssh_client.invoke_shell.side_effect = error
+    else:
+        monkeypatch.setattr(BaseConnection, "special_login_handler", Mock(side_effect=error))
+
+    with pytest.raises(type(error)) as caught:
+        BaseConnection(host="testhost", device_type="cisco_ios")
+
+    assert caught.value is error
+    assert ssh_client.close.call_count == 1
+    assert ssh_client.invoke_shell.return_value.close.call_count == channel_close_count
+    assert logout.call_count == 0
+
+
+def test_ssh_setup_failure_survives_cleanup_errors(ssh_client):
+    """Keep the shell error even when closing the client and session log raises.
+
+    The constructor must still remove its secrets filter.
+    """
+    error = paramiko.SSHException("Shell refused")
+    ssh_client.invoke_shell.side_effect = error
+    ssh_client.close.side_effect = OSError("Client close failed")
+    session_log = Mock(spec=SessionLog)
+    session_log.close.side_effect = OSError("Log close failed")
+    filters_before = log.filters.copy()
+
+    with pytest.raises(paramiko.SSHException) as caught:
+        BaseConnection(host="testhost", device_type="cisco_ios", session_log=session_log)
+
+    assert caught.value is error
+    assert ssh_client.close.call_count == 1
+    assert session_log.close.call_count == 1
+    assert log.filters == filters_before
+
+
+def test_ssh_setup_success_keeps_connection_open(monkeypatch, ssh_client):
+    """Leave the client and shell open for callers after successful setup.
+
+    Normal session preparation must still run.
+    """
+    prepare = Mock()
+    monkeypatch.setattr(BaseConnection, "_try_session_preparation", prepare)
+
+    with BaseConnection(host="testhost", device_type="cisco_ios"):
+        assert ssh_client.close.call_count == 0
+        assert ssh_client.invoke_shell.return_value.close.call_count == 0
+        assert prepare.call_count == 1
 
 
 def test_sanitize_nothing():

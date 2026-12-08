@@ -506,13 +506,7 @@ class BaseConnection:
     def _open(self) -> None:
         """Decouple connection creation from __init__ for mocking."""
         self._modify_connection_params()
-        try:
-            self.establish_connection()
-        except Exception:
-            # A failure after authentication (invoke_shell, special_login_handler)
-            # leaves the session open, and the caller has no object to close.
-            self.disconnect()
-            raise
+        self.establish_connection()
         self._try_session_preparation()
 
     def __enter__(self) -> "BaseConnection":
@@ -1211,25 +1205,29 @@ A paramiko SSHException occurred during connection creation:
 """
                     raise NetmikoTimeoutException(msg)
 
-            if self.verbose:
-                print(f"SSH connection established to {self.host}:{self.port}")
+            try:
+                if self.verbose:
+                    print(f"SSH connection established to {self.host}:{self.port}")
 
-            # Use invoke_shell to establish an 'interactive session'
-            self.remote_conn = self.remote_conn_pre.invoke_shell(
-                term="vt100", width=width, height=height
-            )
+                self.remote_conn = self.remote_conn_pre.invoke_shell(
+                    term="vt100", width=width, height=height
+                )
+                self.remote_conn.settimeout(self.blocking_timeout)
+                if self.keepalive:
+                    assert isinstance(self.remote_conn.transport, paramiko.Transport)
+                    self.remote_conn.transport.set_keepalive(self.keepalive)
 
-            self.remote_conn.settimeout(self.blocking_timeout)
-            if self.keepalive:
-                assert isinstance(self.remote_conn.transport, paramiko.Transport)
-                self.remote_conn.transport.set_keepalive(self.keepalive)
-
-            # Migrating communication to channel class
-            self.channel = SSHChannel(conn=self.remote_conn, encoding=self.encoding)
-
-            self.special_login_handler()
-            if self.verbose:
-                print("Interactive SSH session established")
+                self.channel = SSHChannel(conn=self.remote_conn, encoding=self.encoding)
+                self.special_login_handler()
+                if self.verbose:
+                    print("Interactive SSH session established")
+            except Exception:
+                try:
+                    self.paramiko_cleanup()
+                except Exception:
+                    # Preserve the original SSH setup error.
+                    pass
+                raise
 
         return None
 
