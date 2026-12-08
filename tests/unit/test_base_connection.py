@@ -6,11 +6,12 @@ import sys
 import time
 from os.path import dirname, join
 from threading import Lock
-from unittest.mock import Mock
+from unittest.mock import Mock, call
 
 import paramiko
 from netmiko import NetmikoTimeoutException, log, ConnectHandler
 from netmiko.base_connection import BaseConnection
+from netmiko.exceptions import ReadTimeout
 from netmiko.netmiko_globals import MAX_PROMPT_LEN
 
 RESOURCE_FOLDER = join(dirname(dirname(__file__)), "etc")
@@ -181,6 +182,47 @@ def test_connect_params_dict():
     }
     result = connection._connect_params_dict()
     assert result == expected
+
+
+@pytest.mark.parametrize(
+    "failure_stage, error, cleanup_error",
+    [
+        pytest.param("shell", paramiko.SSHException("Shell refused"), None, id="shell-refused"),
+        pytest.param("login", ReadTimeout("No login prompt"), None, id="login-timeout"),
+        pytest.param(
+            "login", ReadTimeout("No login prompt"), OSError("Cleanup failed"), id="cleanup-fails"
+        ),
+    ],
+)
+def test_ssh_setup_failure_disconnects(monkeypatch, failure_stage, error, cleanup_error):
+    """Try graceful logout before closing the resources acquired during SSH setup.
+
+    A failed logout must not leave the connection open or replace the setup error.
+    """
+    client = Mock(spec=paramiko.SSHClient)
+    channel = Mock(spec=paramiko.Channel)
+    client.invoke_shell.return_value = channel
+    cleanup = Mock(side_effect=cleanup_error)
+    events = Mock()
+    events.attach_mock(cleanup, "cleanup")
+    events.attach_mock(channel.close, "close_channel")
+    events.attach_mock(client.close, "close_client")
+    monkeypatch.setattr(BaseConnection, "_build_ssh_client", Mock(return_value=client))
+    monkeypatch.setattr(BaseConnection, "cleanup", cleanup)
+
+    expected = [call.cleanup()]
+    if failure_stage == "shell":
+        client.invoke_shell.side_effect = error
+    else:
+        monkeypatch.setattr(BaseConnection, "special_login_handler", Mock(side_effect=error))
+        expected.append(call.close_channel())
+    expected.append(call.close_client())
+
+    with pytest.raises(type(error)) as caught:
+        BaseConnection(host="testhost", device_type="cisco_ios")
+
+    assert caught.value is error
+    assert events.mock_calls == expected
 
 
 def test_sanitize_nothing():
