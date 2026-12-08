@@ -2,6 +2,7 @@ from unittest.mock import Mock
 
 import pytest
 
+from netmiko import ConnectHandler
 from netmiko.fortinet.fortinet_ssh import FortinetSSH
 
 
@@ -45,3 +46,28 @@ def test_determine_os_version(output: str, expected_version: str) -> None:
         "get system status | grep Version",
         expect_string=FortinetSSH.prompt_pattern,
     )
+
+
+@pytest.mark.parametrize(
+    "disabled_algorithms, expected_kex",
+    [
+        pytest.param(None, None, id="default"),
+        pytest.param(
+            {"kex": ["diffie-hellman-group1-sha1"]}, ["diffie-hellman-group1-sha1"], id="user"
+        ),
+    ],
+)
+def test_fortinet_uses_default_kex(disabled_algorithms, expected_kex):
+    """Fortinet must not restrict KEX algorithms beyond what the user disables.
+
+    Paramiko's defaults support current FortiOS, including strong-crypto mode.
+    A user-supplied kex entry must pass through unchanged.
+    """
+    connection = ConnectHandler(
+        host="testhost",
+        device_type="fortinet",
+        disabled_algorithms=disabled_algorithms,
+        auto_connect=False,  # No need to connect for the test purposes
+    )
+    assert (connection.disabled_algorithms or {}).get("kex") == expected_kex
+    connection.disconnect()

@@ -502,51 +502,23 @@ def test_remove_SecretsFilter_after_disconnection():
     assert not log.filters
 
 
-def test_fortinet_kex_values():
-    """Verify KEX override in Fortinet driver works properly"""
-    connection = ConnectHandler(
-        host="testhost",
-        device_type="fortinet",
-        auto_connect=False,  # No need to connect for the test purposes
-    )
-    paramiko_transport = getattr(paramiko, "Transport")
-    paramiko_default_kex = set(paramiko_transport._preferred_kex)
-
-    allowed_fortinet_kex = set(connection.preferred_kex)
-    disabled_kex = list(paramiko_default_kex - allowed_fortinet_kex)
-    allowed_kex = paramiko_default_kex & allowed_fortinet_kex
-
-    # Ensure disabled_kex matches expectations
-    assert disabled_kex == connection.disabled_algorithms.get("kex", [])
-    # Ensure allowed_kex is not an empty set
-    assert allowed_kex
-
-    connection.disconnect()
-
-
 def test_disable_sha2_fix():
-    """
-    Verify SHA2 fix works properly; test with fortinet device_type as it is more of an edge
-    case.
+    """disable_sha2_fix must disable SHA-2 RSA keys without dropping other settings.
+
+    The SHA-2 keys are merged into a user-supplied disabled_algorithms dict, so its
+    kex entry must survive alongside them.
     """
     connection = ConnectHandler(
         host="testhost",
         device_type="fortinet",
         disable_sha2_fix=True,
+        disabled_algorithms={"kex": ["diffie-hellman-group1-sha1"]},
         auto_connect=False,  # No need to connect for the test purposes
     )
     paramiko_transport = getattr(paramiko, "Transport")
 
-    # Verify fortinet kex fix and disable_sha2_fix work properly together
-    paramiko_default_kex = set(paramiko_transport._preferred_kex)
-    allowed_fortinet_kex = set(connection.preferred_kex)
-    disabled_kex = list(paramiko_default_kex - allowed_fortinet_kex)
-    allowed_kex = paramiko_default_kex & allowed_fortinet_kex
-
-    # Ensure disabled_kex matches expectations
-    assert disabled_kex == connection.disabled_algorithms.get("kex", [])
-    # Ensure allowed_kex is not an empty set
-    assert allowed_kex
+    # Ensure the user's kex setting survives the SHA-2 merge
+    assert connection.disabled_algorithms["kex"] == ["diffie-hellman-group1-sha1"]
 
     # Verify 'sha2' algorithms have been disabled
     paramiko_default_pubkeys = set(paramiko_transport._preferred_keys)
