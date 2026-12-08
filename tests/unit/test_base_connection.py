@@ -185,16 +185,16 @@ def test_connect_params_dict():
 
 
 @pytest.mark.parametrize(
-    "failure_stage, error, logout_error",
+    "failure_stage, error, cleanup_error",
     [
         pytest.param("shell", paramiko.SSHException("Shell refused"), None, id="shell-refused"),
         pytest.param("login", ReadTimeout("No login prompt"), None, id="login-timeout"),
         pytest.param(
-            "login", ReadTimeout("No login prompt"), OSError("Logout failed"), id="logout-fails"
+            "login", ReadTimeout("No login prompt"), OSError("Cleanup failed"), id="cleanup-fails"
         ),
     ],
 )
-def test_ssh_setup_failure_disconnects(monkeypatch, failure_stage, error, logout_error):
+def test_ssh_setup_failure_disconnects(monkeypatch, failure_stage, error, cleanup_error):
     """Try graceful logout before closing the resources acquired during SSH setup.
 
     A failed logout must not leave the connection open or replace the setup error.
@@ -202,15 +202,15 @@ def test_ssh_setup_failure_disconnects(monkeypatch, failure_stage, error, logout
     client = Mock(spec=paramiko.SSHClient)
     channel = Mock(spec=paramiko.Channel)
     client.invoke_shell.return_value = channel
-    logout = Mock(side_effect=logout_error)
+    cleanup = Mock(side_effect=cleanup_error)
     events = Mock()
-    events.attach_mock(logout, "logout")
+    events.attach_mock(cleanup, "cleanup")
     events.attach_mock(channel.close, "close_channel")
     events.attach_mock(client.close, "close_client")
     monkeypatch.setattr(BaseConnection, "_build_ssh_client", Mock(return_value=client))
-    monkeypatch.setattr(BaseConnection, "cleanup", logout)
+    monkeypatch.setattr(BaseConnection, "cleanup", cleanup)
 
-    expected = [call.logout()]
+    expected = [call.cleanup()]
     if failure_stage == "shell":
         client.invoke_shell.side_effect = error
     else:
