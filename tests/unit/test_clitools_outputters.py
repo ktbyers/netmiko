@@ -65,3 +65,18 @@ def test_hide_empty_false_keeps_empty(mixed_results, capsys):
     captured = capsys.readouterr()
     assert "arista1" in captured.out
     assert "arista2" in captured.out
+
+
+def test_highlight_regex_with_context_nearby_matches():
+    lines = ["a", "b", "interface Gi1", "interface Gi2", "c", "d", "e", "f"]
+    text_obj = outputters.highlight_regex_with_context("\n".join(lines), "interface")
+    # Overlapping context windows are shown once, not once per match
+    assert text_obj.plain == "a\nb\ninterface Gi1\ninterface Gi2\nc\nd\n...\n\n"
+    highlighted = [text_obj.plain[span.start : span.end] for span in text_obj.spans]
+    assert highlighted == ["interface", "interface"]
+
+
+def test_highlight_regex_with_context_separate_matches():
+    lines = ["match 1", "a", "b", "c", "d", "e", "match 2"]
+    text_obj = outputters.highlight_regex_with_context("\n".join(lines), "match", context_lines=1)
+    assert text_obj.plain == "match 1\na\n...\n\ne\nmatch 2\n"
