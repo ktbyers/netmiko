@@ -758,3 +758,44 @@ def test_long_prompt_search_is_bounded():
     except subprocess.TimeoutExpired:
         pytest.fail("Prompt search exceeded the 5-second subprocess limit", pytrace=False)
     assert result.returncode == 0, result.stderr or "Hostile output matched the prompt"
+
+
+def test_send_command_read_timeout_zero_waits_for_pattern():
+    """A read_timeout of 0 means never timeout, so keep reading until the pattern arrives."""
+    connection = FakeBaseConnection(
+        RETURN="\n",
+        RESPONSE_RETURN="\n",
+        read_timeout_override=None,
+        delay_factor_compat=False,
+        global_cmd_verify=None,
+        device_type="cisco_ios",
+    )
+    connection.write_channel = Mock()
+    connection.read_channel = Mock(side_effect=["", "", "Cisco IOS XE 17.9\n", "router#"])
+    output = connection.send_command(
+        "show version",
+        expect_string=r"router#",
+        read_timeout=0,
+        cmd_verify=False,
+        strip_prompt=False,
+    )
+    assert output == "Cisco IOS XE 17.9\nrouter#"
+    assert connection.read_channel.call_count == 4
+
+
+def test_send_command_nonzero_read_timeout_still_raises():
+    """A read_timeout above 0 still raises ReadTimeout when the pattern never arrives."""
+    connection = FakeBaseConnection(
+        RETURN="\n",
+        RESPONSE_RETURN="\n",
+        read_timeout_override=None,
+        delay_factor_compat=False,
+        global_cmd_verify=None,
+        device_type="cisco_ios",
+    )
+    connection.write_channel = Mock()
+    connection.read_channel = Mock(side_effect=[""] * 1000)
+    with pytest.raises(ReadTimeout):
+        connection.send_command(
+            "show version", expect_string=r"router#", read_timeout=0.1, cmd_verify=False
+        )
