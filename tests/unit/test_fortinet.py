@@ -71,3 +71,52 @@ def test_fortinet_uses_default_kex(disabled_algorithms, expected_kex):
     )
     assert (connection.disabled_algorithms or {}).get("kex") == expected_kex
     connection.disconnect()
+
+
+# Captured prompts from issue #3866 (multiple VDOM support): entering a VDOM
+# changes the prompt, which used to make send_command time out waiting for
+# the exact prompt captured at login.
+VDOM_PROMPTS = [
+    "no-bgo-fgfw01 #",
+    "no-bgo-fgfw01 (vdom) #",
+    "no-bgo-fgfw01 (sg-traffic) #",
+    "no-bgo-fgfw01 (global) #",
+]
+
+
+def _fortinet_connection(base_prompt: str = "no-bgo-fgfw01 ") -> FortinetSSH:
+    connection = FortinetSSH.__new__(FortinetSSH)
+    connection.base_prompt = base_prompt
+    connection.RESPONSE_RETURN = "\n"
+    return connection
+
+
+@pytest.mark.parametrize("prompt", VDOM_PROMPTS)
+def test_prompt_handler_matches_vdom_contexts(prompt: str) -> None:
+    import re
+
+    connection = _fortinet_connection()
+    pattern = connection._prompt_handler(auto_find_prompt=True)
+    assert re.search(pattern, f"some output\n{prompt}")
+
+
+@pytest.mark.parametrize("prompt", VDOM_PROMPTS)
+def test_strip_prompt_removes_vdom_contexts(prompt: str) -> None:
+    connection = _fortinet_connection()
+    assert connection.strip_prompt(f"output line\n{prompt}") == "output line"
+
+
+def test_prompt_handler_when_logged_into_vdom() -> None:
+    """base_prompt captured inside a VDOM still matches other contexts."""
+    import re
+
+    connection = _fortinet_connection(base_prompt="no-bgo-fgfw01 (sg-traffic) ")
+    pattern = connection._prompt_handler(auto_find_prompt=True)
+    for prompt in VDOM_PROMPTS:
+        assert re.search(pattern, prompt)
+
+
+def test_strip_prompt_keeps_non_prompt_output() -> None:
+    connection = _fortinet_connection()
+    output = "name: mgmt\nstatus: up"
+    assert connection.strip_prompt(output) == output
