@@ -54,6 +54,30 @@ class FortinetSSH(NoConfig, NoEnable, CiscoSSHConnection):
             pattern=pattern,
         )
 
+    def _prompt_handler(self, auto_find_prompt: bool) -> str:
+        """Return a pattern matching the FortiGate prompt in any context.
+
+        Entering a VDOM (``config vdom`` / ``edit <name>``) or a config
+        context changes the prompt from ``hostname #`` to
+        ``hostname (vdom) #`` / ``hostname (<name>) #``. Waiting for the
+        exact prompt captured at login therefore times out on the very
+        command that changes context, so match the hostname with an
+        optional parenthetical context instead.
+        """
+        hostname = re.sub(r"\s*\([^)]*\)\s*$", "", self.base_prompt.strip())
+        if not hostname:
+            return super()._prompt_handler(auto_find_prompt)
+        return rf"{re.escape(hostname)}(?:\s*\([^)]*\))?\s*[#$]"
+
+    def strip_prompt(self, a_string: str) -> str:
+        """Strip the trailing prompt, including a VDOM/config context."""
+        response_list = a_string.split(self.RESPONSE_RETURN)
+        last_line = response_list[-1]
+        hostname = re.sub(r"\s*\([^)]*\)\s*$", "", self.base_prompt.strip())
+        if hostname and re.search(rf"{re.escape(hostname)}(?:\s*\([^)]*\))?\s*[#$]\s*$", last_line):
+            return self.RESPONSE_RETURN.join(response_list[:-1])
+        return super().strip_prompt(a_string)
+
     def _vdoms_enabled(self) -> bool:
         """Determine whether virtual domains are enabled or not."""
         check_command = "get system status | grep Virtual"
