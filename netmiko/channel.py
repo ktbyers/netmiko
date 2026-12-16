@@ -1,5 +1,6 @@
-from typing import Any, Optional
 from abc import ABC, abstractmethod
+import codecs
+from typing import Any, Optional
 import paramiko
 import serial
 
@@ -56,7 +57,25 @@ class Channel(ABC):
     #     pass
 
 
-class SSHChannel(Channel):
+class _DecodingChannel(Channel):
+    """Channel that decodes a byte stream incrementally.
+
+    A multi-byte character can be split across two recv() chunks. Decoding
+    each chunk independently with errors="ignore" silently discards the
+    incomplete trailing bytes and can reinterpret the following bytes as a
+    different character (see GH #3915). A per-channel incremental decoder
+    buffers incomplete sequences until the rest of the character arrives.
+    """
+
+    def __init__(self, encoding: str) -> None:
+        self.encoding = encoding
+        self._decoder = codecs.getincrementaldecoder(encoding)(errors="ignore")
+
+    def _decode(self, data: bytes) -> str:
+        return self._decoder.decode(data)
+
+
+class SSHChannel(_DecodingChannel):
     def __init__(self, conn: Optional[paramiko.Channel], encoding: str) -> None:
         """
         Placeholder __init__ method so that reading and writing can be moved to the
@@ -64,7 +83,7 @@ class SSHChannel(Channel):
         """
         self.remote_conn = conn
         # FIX: move encoding to GlobalState object?
-        self.encoding = encoding
+        super().__init__(encoding)
 
     def write_channel(self, out_data: str) -> None:
         if self.remote_conn is None:
@@ -80,7 +99,7 @@ class SSHChannel(Channel):
             outbuf = self.remote_conn.recv(MAX_BUFFER)
             if len(outbuf) == 0:
                 raise ReadException("Channel stream closed by remote device.")
-            output += outbuf.decode(self.encoding, "ignore")
+            output += self._decode(outbuf)
         return output
 
     def read_channel(self) -> str:
@@ -88,15 +107,12 @@ class SSHChannel(Channel):
         if self.remote_conn is None:
             raise ReadException("Attempt to read, but there is no active channel.")
         output = ""
-        while True:
-            new_output = self.read_buffer()
-            output += new_output
-            if new_output == "":
-                break
+        while self.remote_conn.recv_ready():
+            output += self.read_buffer()
         return output
 
 
-class TelnetChannel(Channel):
+class TelnetChannel(_DecodingChannel):
     def __init__(self, conn: Optional[telnetlib.Telnet], encoding: str) -> None:
         """
         Placeholder __init__ method so that reading and writing can be moved to the
@@ -104,7 +120,7 @@ class TelnetChannel(Channel):
         """
         self.remote_conn = conn
         # FIX: move encoding to GlobalState object?
-        self.encoding = encoding
+        super().__init__(encoding)
 
     def write_channel(self, out_data: str) -> None:
         if self.remote_conn is None:
@@ -150,10 +166,10 @@ class TelnetChannel(Channel):
             if not chunk:
                 break
             parts.append(chunk)
-        return b"".join(parts).decode(self.encoding, "ignore")
+        return self._decode(b"".join(parts))
 
 
-class SerialChannel(Channel):
+class SerialChannel(_DecodingChannel):
     def __init__(self, conn: Optional[serial.Serial], encoding: str) -> None:
         """
         Placeholder __init__ method so that reading and writing can be moved to the
@@ -161,7 +177,7 @@ class SerialChannel(Channel):
         """
         self.remote_conn = conn
         # FIX: move encoding to GlobalState object?
-        self.encoding = encoding
+        super().__init__(encoding)
 
     def write_channel(self, out_data: str) -> None:
         if self.remote_conn is None:
@@ -174,9 +190,7 @@ class SerialChannel(Channel):
         if self.remote_conn is None:
             raise ReadException("Attempt to read, but there is no active channel.")
         if self.remote_conn.in_waiting > 0:
-            output = self.remote_conn.read(self.remote_conn.in_waiting).decode(
-                self.encoding, "ignore"
-            )
+            output = self._decode(self.remote_conn.read(self.remote_conn.in_waiting))
             assert isinstance(output, str)
             return output
         else:
