@@ -11,18 +11,27 @@ if TYPE_CHECKING:
 
 class AristaBase(CiscoSSHConnection):
     prompt_pattern = r"[$>#]"
+    # Set in session_preparation() when AAA command authorization denies
+    # 'terminal length 0'; the session still pages, so callers may need
+    # per-command '| no-more' (see GH #3932).
+    paging_denied = False
 
     def session_preparation(self) -> None:
         """Prepare the session after the connection has been established."""
         self.ansi_escape_codes = True
+        self.paging_denied = False
         self._test_channel_read(pattern=self.prompt_pattern)
         try:
             cmd = "terminal width 511"
-            self.set_terminal_width(command=cmd, pattern=r"Width set to")
+            self.set_terminal_width(command=cmd, pattern=r"Width set to|[Aa]uthorization denied")
         except (NetmikoTimeoutException, ReadTimeout):
             # Continue on if setting 'terminal width' fails
             pass
-        self.disable_paging(cmd_verify=False, pattern=r"Pagination disabled")
+        output = self.disable_paging(
+            cmd_verify=False, pattern=r"Pagination disabled|[Aa]uthorization denied"
+        )
+        if re.search(r"[Aa]uthorization denied", output):
+            self.paging_denied = True
         self.set_base_prompt()
 
     def find_prompt(self, delay_factor: float = 1.0, pattern: Optional[str] = None) -> str:

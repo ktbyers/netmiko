@@ -73,12 +73,35 @@ def test_session_preparation_continues_when_terminal_width_fails() -> None:
     connection.set_terminal_width = Mock(
         side_effect=ReadTimeout("Pattern not detected: 'Width set to' in output.")
     )
-    connection.disable_paging = Mock()
+    connection.disable_paging = Mock(return_value="Pagination disabled")
     connection.set_base_prompt = Mock()
 
     connection.session_preparation()
 
     connection.disable_paging.assert_called_once_with(
-        cmd_verify=False, pattern=r"Pagination disabled"
+        cmd_verify=False, pattern=r"Pagination disabled|[Aa]uthorization denied"
     )
+    assert connection.paging_denied is False
+    connection.set_base_prompt.assert_called_once_with()
+
+
+def test_session_preparation_accepts_paging_authorization_denied() -> None:
+    """AAA denying 'terminal length 0' must not fail the session (#3932)."""
+    connection = AristaSSH.__new__(AristaSSH)
+    connection._test_channel_read = Mock()
+    connection.set_terminal_width = Mock(
+        return_value="% Authorization denied for command 'terminal width 511'"
+    )
+    connection.disable_paging = Mock(
+        return_value="% Authorization denied for command 'terminal length 0'"
+    )
+    connection.set_base_prompt = Mock()
+
+    connection.session_preparation()
+
+    connection.set_terminal_width.assert_called_once_with(
+        command="terminal width 511",
+        pattern=r"Width set to|[Aa]uthorization denied",
+    )
+    assert connection.paging_denied is True
     connection.set_base_prompt.assert_called_once_with()
