@@ -365,6 +365,12 @@ SSH_MAPPER_DICT = {
         "priority": 99,
         "dispatch": "_autodetect_std",
     },
+    "mikrotik_routeros": {
+        "cmd": "/system package print without-paging",
+        "search_patterns": [r"(?m)^[ \t]*\d+[ \t]+routeros[ \t]+\d+\.\d+"],
+        "priority": 99,
+        "dispatch": "_autodetect_std",
+    },
     "moxa_nos": {
         "cmd": "",
         "dispatch": "_autodetect_remote_version",
