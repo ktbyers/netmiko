@@ -1,4 +1,6 @@
 #!/usr/bin/env python
+import logging
+
 import pytest
 import re
 import subprocess
@@ -10,7 +12,7 @@ from unittest.mock import Mock, call
 
 import paramiko
 from netmiko import NetmikoTimeoutException, log, ConnectHandler
-from netmiko.base_connection import BaseConnection
+from netmiko.base_connection import BaseConnection, SecretsFilter
 from netmiko.exceptions import ReadTimeout
 from netmiko.netmiko_globals import MAX_PROMPT_LEN
 
@@ -532,6 +534,44 @@ def test_strip_ansi_codes():
 
     # code_next_line must be substituted with a return
     assert connection.strip_ansi_escape_codes("\x1bE") == "\n"
+
+
+def _make_log_record(msg, args=()):
+    return logging.LogRecord(
+        name="netmiko",
+        level=logging.INFO,
+        pathname=__file__,
+        lineno=1,
+        msg=msg,
+        args=args,
+        exc_info=None,
+    )
+
+
+def test_secrets_filter_redacts_secret_in_message():
+    record = _make_log_record("password is hunter2")
+    assert SecretsFilter(no_log={"password": "hunter2"}).filter(record)
+    assert record.getMessage() == "password is ********"
+
+
+def test_secrets_filter_redacts_secret_passed_as_argument():
+    # log.info("password is %s", password) puts the secret in record.args,
+    # not in the message template.
+    record = _make_log_record("password is %s", args=("hunter2",))
+    assert SecretsFilter(no_log={"password": "hunter2"}).filter(record)
+    assert record.getMessage() == "password is ********"
+
+
+def test_secrets_filter_handles_non_string_message():
+    record = _make_log_record(12345)
+    assert SecretsFilter(no_log={"password": "hunter2"}).filter(record)
+    assert record.getMessage() == "12345"
+
+
+def test_secrets_filter_ignores_empty_secret():
+    record = _make_log_record("hello")
+    assert SecretsFilter(no_log={"password": ""}).filter(record)
+    assert record.getMessage() == "hello"
 
 
 def test_remove_SecretsFilter_after_disconnection():

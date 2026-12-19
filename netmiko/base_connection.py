@@ -85,8 +85,22 @@ class SecretsFilter(logging.Filter):
     def filter(self, record: logging.LogRecord) -> bool:
         """Removes secrets (no_log) from messages"""
         if self.no_log:
+            # Redact the fully formatted message, not just the template:
+            # a secret passed as a logging argument (log.info("pw: %s", pw))
+            # lives in record.args and would otherwise leak through.
+            # getMessage() also handles non-string msg values, which have
+            # no .replace() method.
+            try:
+                message = record.getMessage()
+            except Exception:
+                message = str(record.msg)
+            redacted = message
             for hidden_data in self.no_log.values():
-                record.msg = record.msg.replace(hidden_data, "********")
+                if hidden_data:
+                    redacted = redacted.replace(hidden_data, "********")
+            if redacted != message:
+                record.msg = redacted
+                record.args = ()
         return True
 
 
