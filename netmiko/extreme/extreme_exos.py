@@ -45,6 +45,31 @@ class ExtremeExosBase(NoConfig, CiscoSSHConnection):
         else:
             return self.base_prompt
 
+    def _prompt_handler(self, auto_find_prompt: bool) -> str:
+        """Build a prompt regex that only matches the real EXOS prompt.
+
+        EXOS appends a counter to the prompt ("testhost.4 #", or "* testhost.5 #"
+        when the configuration has unsaved changes). The hostname on its own also
+        shows up inside command output, for example in
+        'configure snmp sysName "testhost"', so an unanchored match terminates
+        send_command() early. Anchor the pattern to the start of a line and require
+        the counter and the prompt terminator.
+        """
+        if auto_find_prompt:
+            try:
+                prompt = self.find_prompt()
+            except ValueError:
+                prompt = self.base_prompt
+        else:
+            prompt = self.base_prompt
+
+        # base_prompt already has the counter stripped off; strip it here as well in
+        # case find_prompt() returned the full prompt, and drop the marker EXOS puts
+        # in front of the prompt while there are unsaved configuration changes.
+        hostname = re.sub(r"\.\d+\s*[#>]?\s*$", "", prompt.strip())
+        hostname = re.sub(r"^[\*\s]+", "", hostname)
+        return rf"(?m)^[ \t]*\*?[ \t]*{re.escape(hostname)}\.\d+[ \t]*[#>]"
+
     def send_command(self, *args: Any, **kwargs: Any) -> Union[str, List[Any], Dict[str, Any]]:
         """Extreme needs special handler here due to the prompt changes."""
 
