@@ -172,7 +172,7 @@ class PaloAltoPanosBase(NoEnable, BaseConnection):
             command_string,
             strip_prompt=False,
             strip_command=False,
-            expect_string="100%",
+            expect_string=r"#\s*$",
             read_timeout=read_timeout,
         )
         output += self.exit_config_mode()
