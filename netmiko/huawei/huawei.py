@@ -171,6 +171,11 @@ class HuaweiSSH(HuaweiBase):
 class HuaweiTelnet(HuaweiBase):
     """Huawei Telnet driver."""
 
+    # Prompt for credentials at the end of the output
+    login_prompt = r"(?i:(?:user ?name|password):\s*$)"
+    # The device asks for the credentials again after it had already asked for both of them
+    login_rejected = rf"(?is:user ?name:.*?password:(?:.*[\r\n])?[ \t*]*{login_prompt})"
+
     def telnet_login(
         self,
         pri_prompt_terminator: str = r"",
@@ -196,8 +201,18 @@ class HuaweiTelnet(HuaweiBase):
             # Huawei might require only "\r" for password to be accepted
             self.write_channel(self.password + "\r")
 
-            # Waiting for the prompt or password change message
-            output = self.read_until_pattern(pattern=self.prompt_or_password_change)
+            # Waiting for the prompt, password change message, or a new login prompt
+            output = ""
+            while not re.search(self.prompt_or_password_change, output):
+                output += self.read_until_pattern(
+                    pattern=rf"(?:{self.prompt_or_password_change}|{self.login_prompt})"
+                )
+                if re.search(self.login_rejected, return_msg + output):
+                    # A real prompt waits for input, a line of a welcome text goes on
+                    time.sleep(max(delay_factor, self.global_delay_factor))
+                    output += self.read_channel()
+                    if re.search(self.login_rejected, return_msg + output):
+                        raise EOFError
             return_msg += output
 
             # If password change prompt, send "N"
