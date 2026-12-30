@@ -105,14 +105,11 @@ exclude = [
 ]
 
 [tool.ruff.lint]
-select = ["E4", "E7", "E9", "F"]
+select = ["E", "F", "W"]
 # Enable these rule sets for a modern, clean codebase
 # E/W = pycodestyle, F = Pyflakes, I = isort, UP = pyupgrade, B = bugbear
 # select = ["E", "F", "W", "I", "UP", "B"]
 # Also add SIM
-
-# If you want to be extra strict about line length in the linter:
-# extend-select = ["E501"] 
 
 [tool.ruff.format]
 # Matches Black's style but honors the 100 char limit
