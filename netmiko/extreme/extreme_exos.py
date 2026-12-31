@@ -53,7 +53,22 @@ class ExtremeExosBase(NoConfig, CiscoSSHConnection):
 
         # refresh self.base_prompt
         self.set_base_prompt()
+
+        # The hostname alone is not a safe prompt pattern on EXOS: it is part of
+        # the running configuration (configure snmp sysName "<hostname>"), so a
+        # bare match ends "show configuration" early. Wait for the full prompt
+        # line instead, unless the caller supplied their own expect_string.
+        if not kwargs.get("expect_string") and len(args) < 2:
+            kwargs["expect_string"] = self._exos_prompt_pattern()
         return super().send_command(*args, **kwargs)
+
+    def _exos_prompt_pattern(self) -> str:
+        """Regex for a full EXOS prompt line, e.g. '* testhost.4 #'."""
+        return (
+            r"(?m)^[ \t]*(?:\*[ \t]*)?"
+            + re.escape(self.base_prompt)
+            + r"(?:\.\d+)?[ \t]*[>#][ \t]*\r?$"
+        )
 
     def save_config(
         self,
