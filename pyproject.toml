@@ -52,7 +52,7 @@ dev = [
     "bandit>=1.9.4",
     "pip-audit>=2.10.0",
     "twine==7.0.0",
-    "docutils==0.23",
+    "docutils==0.23.1",
     # genie (parsers group) requires exactly pysnmp 6.1.4 (latest 6.1.x, disallows >=6.2)
     # pysnmp 7.x is excluded as it is a completely different async library incompatible with Netmiko
     "pysnmp>=6.1.4,<7",
