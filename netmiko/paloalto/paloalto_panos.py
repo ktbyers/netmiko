@@ -175,6 +175,10 @@ class PaloAltoPanosBase(NoEnable, BaseConnection):
             expect_string="100%",
             read_timeout=read_timeout,
         )
+        # The commit result and configuration prompt can arrive after 100%.
+        config_prompt = r"#\s*$"
+        if not re.search(config_prompt, output):
+            output += self.read_until_pattern(pattern=config_prompt, read_timeout=read_timeout)
         output += self.exit_config_mode()
 
         if commit_marker not in output.lower():
