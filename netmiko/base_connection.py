@@ -1710,7 +1710,8 @@ cmd_verify=False or by setting global_cmd_verify=False
             If left blank will default to being based on router prompt.
 
         :param read_timeout: Maximum time to wait looking for pattern. Will raise ReadTimeout
-            if timeout is exceeded.
+            if timeout is exceeded. A read_timeout value of 0 will cause the loop to never
+            timeout (i.e. it will keep reading indefinitely until pattern is detected).
 
         :param delay_factor: Deprecated in Netmiko 4.x. Will be eliminated in Netmiko 5.
 
@@ -1818,7 +1819,8 @@ before timing out.\n"""
         first_line_processed = False
 
         # Keep reading data until search_pattern is found or until read_timeout
-        while time.time() - start_time < read_timeout:
+        # if read_timeout == 0 or 0.0 keep reading indefinitely
+        while (time.time() - start_time < read_timeout) or (not read_timeout):
             if new_data:
                 output += new_data
                 past_n_reads.append(new_data)
