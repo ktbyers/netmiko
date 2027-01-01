@@ -531,6 +531,7 @@ def TelnetFallback(*args: Any, **kwargs: Any) -> "BaseConnection":
     except (NetmikoTimeoutException, ConnectionRefusedError):
         device_type = kwargs["device_type"]
         # platforms_str is the base form (i.e. does not have the '_ssh' suffix)
+        alternative_device = device_type
         if device_type in platforms_str:
             alternative_device = f"{device_type}_telnet"
         elif "_ssh" in device_type:
