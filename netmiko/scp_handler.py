@@ -335,7 +335,7 @@ class BaseFileTransfer(object):
                 file_contents = f.read(512)
                 if not file_contents:
                     if add_newline:
-                        file_contents + b"\n"
+                        file_hash.update(b"\n")
                     break
                 file_hash.update(file_contents)
         return file_hash.hexdigest()
