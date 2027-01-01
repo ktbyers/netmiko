@@ -68,6 +68,7 @@ jobs:
           tests/test_import_netmiko.py
           tests/unit/test_base_connection.py
           tests/unit/test_checkpoint_gaia.py
+          tests/unit/test_huawei_smartax.py
           tests/unit/test_paloalto_panos.py
           tests/unit/test_fortinet.py
           tests/unit/test_zpe_nodegrid.py
@@ -85,6 +86,7 @@ jobs:
           uv run --frozen pytest -v -s tests/test_import_netmiko.py
           uv run --frozen pytest -v -s tests/unit/test_base_connection.py
           uv run --frozen pytest -v -s tests/unit/test_checkpoint_gaia.py
+          uv run --frozen pytest -v -s tests/unit/test_huawei_smartax.py
           uv run --frozen pytest -v -s tests/unit/test_paloalto_panos.py
           uv run --frozen pytest -v -s tests/unit/test_fortinet.py
           uv run --frozen pytest -v -s tests/unit/test_zpe_nodegrid.py
@@ -128,6 +130,7 @@ jobs:
           uv run --frozen pytest -v -s tests/unit/test_zpe_nodegrid.py
           uv run --frozen pytest -v -s tests/unit/test_base_prompt_escape.py
           uv run --frozen pytest -v -s tests/unit/test_checkpoint_gaia.py
+          uv run --frozen pytest -v -s tests/unit/test_huawei_smartax.py
           uv run --frozen pytest -v -s tests/unit/test_paloalto_panos.py
 
   pytest-macos26:
@@ -164,6 +167,7 @@ jobs:
           uv run --frozen pytest -v -s tests/unit/test_zpe_nodegrid.py
           uv run --frozen pytest -v -s tests/unit/test_base_prompt_escape.py
           uv run --frozen pytest -v -s tests/unit/test_checkpoint_gaia.py
+          uv run --frozen pytest -v -s tests/unit/test_huawei_smartax.py
           uv run --frozen pytest -v -s tests/unit/test_paloalto_panos.py
 
   pytest_parsers:

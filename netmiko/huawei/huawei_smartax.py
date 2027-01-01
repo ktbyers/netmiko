@@ -1,15 +1,153 @@
-import time
 import re
-from typing import Optional
+import time
+from typing import NoReturn, Optional
 
-from netmiko.cisco_base_connection import CiscoBaseConnection
 from netmiko import log
+from netmiko.cisco_base_connection import CiscoBaseConnection
+from netmiko.exceptions import NetmikoAuthenticationException
 
 
 class HuaweiSmartAXSSH(CiscoBaseConnection):
     """Supports Huawei SmartAX and OLT."""
 
     prompt_pattern = r"[>$]"
+
+    def telnet_login(
+        self,
+        pri_prompt_terminator: str = r"\#\s*$",
+        alt_prompt_terminator: str = r">\s*$",
+        username_pattern: str = (
+            r"(?:^|[\r\n> \t])(?:user|username|login|user name)[ \t]*:[ \t]*\Z"
+        ),
+        pwd_pattern: str = r"assword[ \t]*:[ \t]*\Z",
+        delay_factor: float = 1.0,
+        max_loops: int = 20,
+    ) -> str:
+        """Telnet login for Huawei SmartAX/OLT."""
+        delay_factor = self.select_delay_factor(delay_factor)
+
+        if delay_factor < 1:
+            if not self._legacy_mode and self.fast_cli:
+                delay_factor = 1
+
+        buffer = ""
+        return_msg = ""
+        password_sent = False
+
+        def _has_prompt(text: str) -> bool:
+            if not (
+                re.search(pri_prompt_terminator, text) or re.search(alt_prompt_terminator, text)
+            ):
+                return False
+            last_line = text.rstrip().rsplit("\n", 1)[-1].strip()
+            if not last_line or set(last_line) <= {"#", "=", "-", "*", ">", "<"}:
+                return False
+            if last_line.startswith("#") and last_line.endswith("#"):
+                return False
+            return True
+
+        def _fail_login() -> NoReturn:
+            if self.remote_conn is not None:
+                self.remote_conn.close()
+            raise NetmikoAuthenticationException(f"Login failed: {self.host}")
+
+        def _read_after_write(sleep_factor: float) -> None:
+            nonlocal buffer, return_msg
+            time.sleep(sleep_factor * delay_factor)
+            output = self.read_channel()
+            return_msg += output
+            buffer = output
+
+        def _prompt_or_ack_yes_no() -> bool:
+            if _has_prompt(buffer):
+                return True
+            # Huawei OLT may show a post-login YES/NO banner before the prompt.
+            # Answer it here because establish_connection() discards telnet_login()'s
+            # return value before calling session_preparation().
+            if password_sent and re.search(r"YES.NO", buffer):
+                self.write_channel(f"yes{self.TELNET_RETURN}")
+                _read_after_write(0.5)
+                return _has_prompt(buffer)
+            return False
+
+        def _confirm_quiet_if_post_login() -> bool:
+            """Return True if more banner data arrived (not an interactive re-prompt)."""
+            nonlocal buffer, return_msg
+            if not password_sent:
+                return False
+            time.sleep(0.5 * delay_factor)
+            extra = self.read_channel()
+            if extra:
+                return_msg += extra
+                buffer += extra
+                return True
+            return False
+
+        time.sleep(1 * delay_factor)
+
+        outer_loops = 3
+        inner_loops = max(1, int(max_loops / outer_loops))
+        i = 1
+        for outer in range(outer_loops):
+            while i <= inner_loops:
+                try:
+                    output = self.read_channel()
+                    return_msg += output
+                    buffer += output
+
+                    # Check for an active CLI prompt first so banner text on an
+                    # authenticated session cannot echo credentials.
+                    if _prompt_or_ack_yes_no():
+                        return return_msg
+
+                    skip_pwd = False
+                    # Search for username pattern / send username
+                    if re.search(username_pattern, buffer, flags=re.I) and not re.search(
+                        r"\blast\s+login[ \t]*:[ \t]*\Z", buffer, flags=re.I
+                    ):
+                        if _confirm_quiet_if_post_login():
+                            skip_pwd = True
+                        else:
+                            self.write_channel(self.username + "\r")
+                            password_sent = False
+                            _read_after_write(1.0)
+
+                    # Search for password pattern / send password
+                    if not skip_pwd and re.search(pwd_pattern, buffer, flags=re.I):
+                        if not _confirm_quiet_if_post_login():
+                            if not isinstance(self.password, str):
+                                _fail_login()
+                            self.write_channel(self.password + "\r")
+                            password_sent = True
+                            _read_after_write(0.5)
+
+                    if _prompt_or_ack_yes_no():
+                        return return_msg
+
+                    time.sleep(0.5 * delay_factor)
+                    i += 1
+
+                except EOFError:
+                    _fail_login()
+
+            if outer < outer_loops - 1:
+                self.write_channel(self.TELNET_RETURN)
+                time.sleep(0.5 * delay_factor)
+            i = 1
+
+        # Last try to see if we already logged in
+        self.write_channel(self.TELNET_RETURN)
+        time.sleep(0.5 * delay_factor)
+        try:
+            output = self.read_channel()
+            return_msg += output
+            buffer += output
+            if _prompt_or_ack_yes_no():
+                return return_msg
+        except EOFError:
+            _fail_login()
+
+        _fail_login()
 
     def session_preparation(self) -> None:
         """Prepare the session after the connection has been established."""
