@@ -597,3 +597,24 @@ def test_check_serial_port_multiple_matches(monkeypatch):
     )
     with pytest.raises(ValueError, match="Multiple ports found matching COM9"):
         utilities.check_serial_port("COM9")
+
+
+def test_textfsm_cisco_xe_raise_parsing_error(monkeypatch):
+    """Verify cisco_xe is retried as cisco_ios before an exception is raised."""
+    monkeypatch.setenv("NET_TEXTFSM", RESOURCE_FOLDER)
+    raw_output = "Cisco IOS Software, Catalyst 4500 L3 Switch Software"
+    result = utilities.get_structured_data_textfsm(
+        raw_output,
+        platform="cisco_xe",
+        command="show version",
+        raise_parsing_error=True,
+    )
+    assert isinstance(result, list)
+
+    with pytest.raises(NetmikoParsingException):
+        utilities.get_structured_data_textfsm(
+            "Unparsable output",
+            platform="cisco_xe",
+            command="show version",
+            raise_parsing_error=True,
+        )

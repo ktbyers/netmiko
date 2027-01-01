@@ -404,18 +404,25 @@ def get_structured_data_textfsm(
         template_dir = get_template_dir()
         index_file = os.path.join(template_dir, "index")
         textfsm_obj = clitable.CliTable(index_file, template_dir)
+        is_cisco_xe = platform is not None and "cisco_xe" in platform
         output = _textfsm_parse(
             textfsm_obj,
             raw_output,
             attrs,
-            raise_parsing_error=raise_parsing_error,
+            # "cisco_xe" is retried below, only raise if that fails too
+            raise_parsing_error=raise_parsing_error and not is_cisco_xe,
         )
 
         # Retry the output if "cisco_xe" and not structured data
-        if platform and "cisco_xe" in platform:
+        if is_cisco_xe:
             if not isinstance(output, list):
                 attrs["Platform"] = "cisco_ios"
-                output = _textfsm_parse(textfsm_obj, raw_output, attrs)
+                output = _textfsm_parse(
+                    textfsm_obj,
+                    raw_output,
+                    attrs,
+                    raise_parsing_error=raise_parsing_error,
+                )
         return output
     else:
         template_path = Path(os.path.expanduser(template))
