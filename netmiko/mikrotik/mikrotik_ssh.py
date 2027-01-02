@@ -33,7 +33,10 @@ class MikrotikBase(NoEnable, NoConfig, CiscoSSHConnection):
         license_prompt = "Do you want to see the software license"
         new_password_promt = "new password>"
         default_config_prompt = 'remove this default configuration type "r"'
-        combined_pattern = rf"(?:{self.prompt_pattern}|{no_license_message}|{license_prompt}|{new_password_promt}|{default_config_prompt})"
+        combined_pattern = (
+            rf"(?:{self.prompt_pattern}|{no_license_message}|{license_prompt}|"
+            rf"{new_password_promt}|{default_config_prompt})"
+        )
 
         for _ in range(15):
             data = self.read_until_pattern(pattern=combined_pattern, re_flags=re.I)

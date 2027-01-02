@@ -63,6 +63,7 @@ class CheckPointGaiaSSH(NoConfig, BaseConnection):
 
         Send the "secret" in response to password pattern
         """
+        new_output = ""
         if re.search(pattern, output, flags=re_flags):
             self.write_channel(self.secret)
             time.sleep(0.3 * self.global_delay_factor)

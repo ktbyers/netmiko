@@ -1521,10 +1521,14 @@ A paramiko SSHException occurred during connection creation:
         try:
             new_data = self.read_until_pattern(pattern=re.escape(cmd), read_timeout=read_timeout)
         except ReadTimeout:
-            msg = """\n
+            msg = """
+
 The command echo was not detected within the read timeout.
 
-Command echo verification can potentially be disabled by setting either cmd_verify=False or by setting global_cmd_verify=False (as an argument to ConnectHandler).\n
+Command echo verification can potentially be disabled by setting either
+cmd_verify=False or by setting global_cmd_verify=False
+(as an argument to ConnectHandler).
+
 """
             raise ReadTimeout(msg)
 
